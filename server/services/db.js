@@ -3,7 +3,7 @@ const path = require('path');
 
 let db;
 
-const SCHEMA_VERSION = 34;
+const SCHEMA_VERSION = 35;
 const schemaPath = path.join(__dirname, '..', 'database', 'schema.sql');
 
 async function seedCompatibilityData() {
