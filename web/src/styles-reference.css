@@ -789,3 +789,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(prefers-reduced-motion:reduce){
  .ref-intro-overlay,.ref-intro-mascot,.ref-intro-word{animation:none!important;transition:none!important}
 }
+
+.ref-provider-inline{display:flex;max-width:410px;flex-wrap:wrap;align-items:center;justify-content:center;gap:9px;margin:6px auto 0;padding:11px 13px;border:1px solid var(--ref-line);border-radius:12px;background:#fff;text-align:center}
+.ref-provider-inline span{flex:1 0 100%;color:var(--ref-muted);font-size:11px}
+.ref-provider-inline button{min-height:34px;padding:0 13px;border-radius:9px;color:#fff;background:var(--ref-accent);font-size:12px;font-weight:600}
+.ref-provider-inline button:disabled{opacity:.55}
+.ref-provider-inline .ref-provider-refresh{color:var(--ref-accent);background:transparent;text-decoration:underline}
+.ref-welcome{align-items:center;gap:13px}
+.ref-welcome .ref-bubble{align-self:center}

@@ -931,20 +931,15 @@ function App() {
           ) : (
             <>
               <div className="ref-log" ref={scrollRef} aria-live="polite">
-                {!puterUser ? (
-                  <div className="ref-connect-state">
-                    <PeraiaMascot className="ref-connect-mascot" />
-                    <span>ONE SMALL STEP</span>
-                    <h1>Let’s make this a conversation.</h1>
-                    <p>Connect Google Gemini through your own Puter account to turn on thoughtful, model-generated replies. Your Peraia account, conversation and memories stay here.</p>
-                    <button type="button" className="ref-primary" disabled={!puterReady || puterConnecting} onClick={() => void connectPuter()}>{puterConnecting ? "Connecting…" : puterReady ? "Connect Google Gemini" : "Loading secure connection…"}</button>
-                    <p className="ref-privacy"><ShieldCheck size={13}/> Provider usage and any upgrades are controlled by your Puter account.</p>
-                    <button type="button" className="ref-link" onClick={() => void refreshPuter()}>Already connected? Check again</button>
-                  </div>
-                ) : messages.length === 0 && !sending ? (
+                {messages.length === 0 && !sending ? (
                   <div className="ref-welcome">
                     <PeraiaMascot className="ref-welcome-mascot" />
                     <div className="ref-bubble ai">Hi{user.profile.name ? ", " + user.profile.name : ""}! I’m Peraia, your AI companion. There’s no rush here. Say as much or as little as you like. How are you, really?</div>
+                    {!puterUser && <div className="ref-provider-inline">
+                      <span>{puterReady ? "Connect Google Gemini with your Puter account to start chatting." : "Preparing your secure Google Gemini connection…"}</span>
+                      <button type="button" disabled={!puterReady || puterConnecting} onClick={() => void connectPuter()}>{puterConnecting ? "Connecting…" : "Connect Google Gemini"}</button>
+                      <button type="button" className="ref-provider-refresh" onClick={() => void refreshPuter()}>Already connected? Check again</button>
+                    </div>}
                   </div>
                 ) : (
                   <div className="ref-message-list">
@@ -954,7 +949,7 @@ function App() {
                 )}
               </div>
               {pageError && puterUser && <p className="ref-error ref-chat-error" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}><X size={13}/></button></p>}
-              {puterUser && messages.length === 0 && <div className="ref-quick">{["Pretty good","A bit tired","I need to talk"].map(prompt => <button type="button" key={prompt} onClick={() => void sendMessage(prompt)}>{prompt}</button>)}</div>}
+              {messages.length === 0 && <div className="ref-quick">{["Pretty good","A bit tired","I need to talk"].map(prompt => <button type="button" key={prompt} onClick={() => puterUser ? void sendMessage(prompt) : setInput(prompt)}>{prompt}</button>)}</div>}
               <form className="ref-send" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
                 <textarea ref={composerRef} rows={1} value={input} onChange={e => setInput(e.target.value)} placeholder={puterUser ? "Type a message…" : "Connect Google Gemini to start chatting…"} aria-label="Message" enterKeyHint="send" onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendMessage(); } }} disabled={!puterUser || sending} />
                 <button className="ref-primary ref-send-btn" type="submit" aria-label="Send" disabled={!puterUser || !input.trim() || sending}>{sending ? <span className="mini-spinner"/> : <Send size={18}/>}</button>
