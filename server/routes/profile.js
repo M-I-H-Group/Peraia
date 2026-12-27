@@ -9,7 +9,7 @@ router.use(requireAuth);
 router.patch('/onboarding', async (req, res) => {
   try {
     const step = Number(req.body?.step);
-    if (!Number.isInteger(step) || step < 1 || step > 4) return res.status(400).json({ error: 'Invalid onboarding step.' });
+    if (!Number.isInteger(step) || step < 1 || step > 8) return res.status(400).json({ error: 'Invalid onboarding step.' });
     const allowed = ['name','language','interests','communicationStyle','companionshipGoals','personalization'];
     const draft = {};
     for (const key of allowed) if (req.body?.answers && Object.prototype.hasOwnProperty.call(req.body.answers, key)) draft[key] = req.body.answers[key];
