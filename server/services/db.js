@@ -3,7 +3,7 @@ const path = require('path');
 
 let db;
 
-const SCHEMA_VERSION = 33;
+const SCHEMA_VERSION = 34;
 const schemaPath = path.join(__dirname, '..', 'database', 'schema.sql');
 
 async function seedCompatibilityData() {
@@ -435,6 +435,12 @@ async function connectDb(dbPath) {
   if (process.env.PERAIA_SQL_PROXY_URL) {
     db = createProxyDb();
     await db.get('SELECT 1 AS connected');
+    const now = new Date().toISOString();
+    await db.run(
+      `INSERT INTO schema_meta(key,value,updated_at) VALUES('schema_version',?,?)
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`,
+      String(SCHEMA_VERSION), now,
+    );
     return db;
   }
   return connectSqliteDb(dbPath);

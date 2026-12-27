@@ -13,7 +13,9 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  profile_json TEXT NOT NULL DEFAULT '{}',
+  onboarding_json TEXT NOT NULL DEFAULT '{"completed":false}'
 );
 
 
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   timezone TEXT NOT NULL DEFAULT 'UTC',
   memory_enabled INTEGER NOT NULL DEFAULT 1,
   personalized_responses INTEGER NOT NULL DEFAULT 1,
+  training_consent INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
