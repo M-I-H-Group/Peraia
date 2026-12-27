@@ -307,6 +307,14 @@ function toPostgresSql(sql) {
     "($1::jsonb ->> '$2')",
   );
   value = value.replace(/datetime\(\s*'now'\s*\)/gi, "NOW()::text");
+  value = value.replace(
+    /json_each\(\s*([a-z_][a-z0-9_.]*)\s*\)/gi,
+    'jsonb_array_elements_text($1::jsonb) AS alias(value)',
+  );
+  value = value.replace(
+    /julianday\(\s*COALESCE\(\s*([a-z_][a-z0-9_.]*)\s*,\s*\?\s*\)\s*\)\s*-\s*julianday\(\s*\?\s*\)/gi,
+    'EXTRACT(EPOCH FROM (COALESCE($1, ?)::timestamptz - ?::timestamptz))',
+  );
   // SQLite scalar MAX(a, b) is PostgreSQL GREATEST(a, b).
   value = value.replace(
     /\bMAX\(\s*([^(),]+?)\s*,\s*([^(),]+?)\s*\)/gi,
