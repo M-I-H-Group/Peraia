@@ -307,6 +307,11 @@ function toPostgresSql(sql) {
     "($1::jsonb ->> '$2')",
   );
   value = value.replace(/datetime\(\s*'now'\s*\)/gi, "NOW()::text");
+  // SQLite scalar MAX(a, b) is PostgreSQL GREATEST(a, b).
+  value = value.replace(
+    /\bMAX\(\s*([^(),]+?)\s*,\s*([^(),]+?)\s*\)/gi,
+    'GREATEST($1, $2)',
+  );
   let output = '';
   let parameter = 0;
   let quote = null;
@@ -437,4 +442,4 @@ async function closeDb() {
   db = undefined;
 }
 
-module.exports = { connectDb, getDb, closeDb, SCHEMA_VERSION, schemaPath };
+module.exports = { connectDb, getDb, closeDb, SCHEMA_VERSION, schemaPath, toPostgresSql };

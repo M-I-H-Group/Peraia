@@ -15,7 +15,7 @@ function upsertWorldState(db,userId,snapshot){
 
 async function findOrCreateEntity(userId,type,name,attrs={},messageId=null){
   const db=getDb(); const n=normalizeKey(name); if(!n) return null;
-  let row=await db.get(`SELECT * FROM companion_entities WHERE user_id=? AND is_active=1 AND (lower(canonical_name)=lower(?) OR EXISTS (SELECT 1 FROM json_each(aliases_json) WHERE lower(value)=lower(?))) ORDER BY updated_at DESC LIMIT 1`,userId,name,name).catch(()=>null);
+  let row=await db.get(`SELECT * FROM companion_entities WHERE user_id=? AND is_active=1 AND (lower(canonical_name)=lower(?) OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(aliases_json::jsonb) AS alias(value) WHERE lower(alias.value)=lower(?))) ORDER BY updated_at DESC LIMIT 1`,userId,name,name).catch(()=>null);
   const now=nowIso();
   if(row){
     const aliases=parseJson(row.aliases_json,[]);
@@ -134,7 +134,7 @@ async function ingestTurn({userId,text,messageId,signals,timeZone='UTC'}){
 async function buildWorldState(userId,{timeZone='UTC',now=new Date(),currentEmotion=null,currentIntent=null,currentConversationId=null}={}){
   const db=getDb(); const iso=now.toISOString();
   const [events,goals,intentions,problems,threads,beliefs,routines,commitments]=await Promise.all([
-    db.all(`SELECT * FROM companion_events WHERE user_id=? AND status IN ('planned','active','mentioned') AND (starts_at IS NULL OR starts_at >= ?) ORDER BY CASE WHEN starts_at IS NULL THEN 1 ELSE 0 END,ABS(julianday(COALESCE(starts_at,?))-julianday(?)),importance DESC LIMIT 12`,userId,new Date(now.getTime()-48*60*60*1000).toISOString(),iso,iso).catch(()=>[]),
+    db.all(`SELECT * FROM companion_events WHERE user_id=? AND status IN ('planned','active','mentioned') AND (starts_at IS NULL OR starts_at >= ?) ORDER BY CASE WHEN starts_at IS NULL THEN 1 ELSE 0 END,ABS(EXTRACT(EPOCH FROM (COALESCE(starts_at, ?)::timestamptz - ?::timestamptz))),importance DESC LIMIT 12`,userId,new Date(now.getTime()-48*60*60*1000).toISOString(),iso,iso).catch(()=>[]),
     db.all(`SELECT * FROM companion_goals WHERE user_id=? AND status='active' ORDER BY priority DESC,updated_at DESC LIMIT 8`,userId).catch(()=>[]),
     db.all(`SELECT * FROM companion_intentions WHERE user_id=? AND status='pending' ORDER BY CASE WHEN trigger_at IS NULL THEN 1 ELSE 0 END,trigger_at ASC,updated_at DESC LIMIT 8`,userId).catch(()=>[]),
     db.all(`SELECT * FROM companion_problems WHERE user_id=? AND status IN ('new','in_progress','blocked') ORDER BY severity DESC,updated_at DESC LIMIT 8`,userId).catch(()=>[]),
