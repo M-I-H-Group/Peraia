@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUpRight, Brain, Check, ChevronDown, CircleHelp, Clock3,
-  Heart, LogOut, Menu, MessageCircle, Moon, MoreHorizontal, Plus, Send,
-  Settings2, ShieldCheck, Sparkles, SquarePen, Sun, UserRound, X, Zap, Eye, EyeOff,
+  Brain, Check, Heart, LogOut, MessageCircle, Moon, Send,
+  Settings2, ShieldCheck, Sparkles, Sun, X,
 } from "lucide-react";
 import PeraiaMascot from "./PeraiaMascot";
 
@@ -106,15 +105,26 @@ async function resolveGoogleModels(puter: NonNullable<Window["puter"]>): Promise
 }
 
 
-type User = { id: string; email: string; profile: Profile; onboarding?: { completed?: boolean } };
+type User = { id: string; email: string; profile: Profile; onboarding?: { completed?: boolean; step?: number; answers?: any } };
 type Profile = {
   name: string; language: string; interests: string[]; communicationStyle: string;
   companionshipGoals: string; notifications: boolean; proactiveCheckIns: boolean;
   quietHours: string; quietMode: boolean; meetingMode: boolean; studyMode: boolean; sleepMode: boolean;
-  personalization: { lifeStage?: string; occupation?: string; about?: string; favoriteTopics?: string[]; companionStyle?: string };
+  personalization: { lifeStage?: string; occupation?: string; about?: string; favoriteTopics?: string[]; companionStyle?: string; onboarding?: Partial<OnboardingAnswers> };
 };
 type Message = { id: string; role: "user" | "peraia"; text: string; time: string; provider?: string };
 type Memory = { id: string; type: string; text: string; importance?: number; confidence?: number };
+type OnboardingAnswers = {
+  name: string; age: string; language: string; interests: string[];
+  occupation: string; dailyContext: string; availability: string; duration: string;
+  bedtime: string; goals: string[]; mood: string; responseLength: string;
+  companionStyle: "friend" | "romantic" | "mentor" | "listener";
+};
+const initialOnboardingAnswers: OnboardingAnswers = {
+  name: "", age: "", language: "English", interests: [], occupation: "",
+  dailyContext: "", availability: "", duration: "15 min", bedtime: "22:00",
+  goals: [], mood: "Okay", responseLength: "Balanced", companionStyle: "friend",
+};
 type Conversation = { id: string; title: string; updatedAt: string };
 
 const emptyProfile: Profile = {
@@ -211,6 +221,64 @@ function friendlyPuterError(error: unknown): string {
 }
 
 
+
+function PeraiaIntro({ onDone }: { onDone: () => void }) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const mascotRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    const mascot = mascotRef.current;
+    if (!overlay || !mascot) return;
+    let active = true;
+    const timers: number[] = [];
+    const finish = () => { if (active) onDone(); };
+    const skip = (event: KeyboardEvent) => { if (event.key === "Escape") finish(); };
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.addEventListener("keydown", skip);
+    if (reduced) {
+      timers.push(window.setTimeout(finish, 1400));
+    } else {
+      timers.push(window.setTimeout(() => overlay.classList.add("is-ready"), 60));
+      timers.push(window.setTimeout(() => {
+        if (!active || !mascot.isConnected) return;
+        const target = document.querySelector<HTMLElement>(".ref-hero-mascot,.ref-chat-mascot");
+        const from = mascot.getBoundingClientRect();
+        const to = target?.getBoundingClientRect();
+        overlay.classList.add("is-leaving");
+        if (to && from.width > 0) {
+          const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+          const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+          const scale = Math.min(1, to.width / from.width);
+          mascot.animate(
+            [
+              { transform: "translate(0,0) scale(1)", opacity: 1 },
+              { transform: "translate(" + dx + "px," + dy + "px) scale(" + scale + ")", opacity: .12 },
+            ],
+            { duration: 850, easing: "cubic-bezier(.7,0,.2,1)", fill: "forwards" },
+          );
+        }
+      }, 2300));
+      timers.push(window.setTimeout(finish, 3250));
+    }
+    return () => {
+      active = false;
+      timers.forEach(window.clearTimeout);
+      document.removeEventListener("keydown", skip);
+    };
+  }, [onDone]);
+
+  return (
+    <div ref={overlayRef} className="ref-intro-overlay" onClick={onDone} role="button" tabIndex={0} aria-label="Skip Peraia introduction">
+      <div className="ref-intro-stage">
+        <div ref={mascotRef} className="ref-intro-mascot"><PeraiaMascot className="ref-intro-robot" /></div>
+        <div className="ref-intro-word"><h1>Peraia</h1><p>A little closer</p></div>
+      </div>
+      <small>Tap to skip</small>
+    </div>
+  );
+}
+
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -219,10 +287,16 @@ function App() {
   const [setupInterests, setSetupInterests] = useState("");
   const [setupPersona, setSetupPersona] = useState("friend");
   const [setupBusy, setSetupBusy] = useState(false);
+  const [setupStep, setSetupStep] = useState(1);
+  const [setupAnswers, setSetupAnswers] = useState<OnboardingAnswers>(initialOnboardingAnswers);
+  const [currentMood, setCurrentMood] = useState("Calm");
+  const [breathing, setBreathing] = useState(false);
+  const [breathElapsed, setBreathElapsed] = useState(0);
   const [puterReady, setPuterReady] = useState(false);
   const [puterUser, setPuterUser] = useState<{ uuid: string; username?: string } | null>(null);
   const [puterConnecting, setPuterConnecting] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [introVisible, setIntroVisible] = useState(true);
   const [mode, setMode] = useState<"login" | "register">("register");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -285,10 +359,16 @@ function App() {
       personalization: { ...emptyProfile.personalization, ...me.user.profile?.personalization },
     };
     setUser({ ...me.user, profile: normalizedProfile });
-    setSetupName(normalizedProfile.name || "");
-    setSetupLanguage(normalizedProfile.language || "English");
-    setSetupInterests((normalizedProfile.interests || []).join(", "));
-    setSetupPersona(normalizedProfile.personalization?.companionStyle || "friend");
+    const savedOnboarding = normalizedProfile.personalization?.onboarding || me.user.onboarding?.answers?.personalization?.onboarding || {};
+    setSetupAnswers({
+      ...initialOnboardingAnswers,
+      ...savedOnboarding,
+      name: savedOnboarding.name || normalizedProfile.name || "",
+      language: savedOnboarding.language || normalizedProfile.language || "English",
+      interests: savedOnboarding.interests || normalizedProfile.interests || [],
+      companionStyle: savedOnboarding.companionStyle || normalizedProfile.personalization?.companionStyle || "friend",
+    });
+    setSetupStep(Math.min(8, Math.max(1, Number(me.user.onboarding?.step || 1))));
     setSetupRequired(!me.user.onboarding?.completed);
     const list = await api<{ conversations: Conversation[] }>("/conversations");
     const current = list.conversations[0] || null;
@@ -341,6 +421,16 @@ function App() {
   }, [user, refreshPuter]);
 
   useEffect(() => {
+    if (!breathing) return;
+    const timer = window.setInterval(() => setBreathElapsed(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [breathing]);
+
+  useEffect(() => {
+    if (breathing && breathElapsed >= 48) setBreathing(false);
+  }, [breathing, breathElapsed]);
+
+  useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, streamingText]);
 
@@ -377,32 +467,85 @@ function App() {
     } finally { setAuthBusy(false); }
   }
 
+  async function advanceSetup() {
+    const a = setupAnswers;
+    const validation: Record<number, string> = {
+      1: !a.name.trim() ? "Please enter your name to continue." : "",
+      2: !(Number(a.age) >= 13 && Number(a.age) <= 120) ? "Peraia is for people aged 13 and above. Please enter a valid age." : "",
+      3: !a.language ? "Choose the language you would like to use." : "",
+      4: !a.interests.length ? "Choose at least one thing you enjoy." : "",
+      5: !a.occupation ? "Choose the option that best describes your day." : "",
+      6: !a.availability || !a.duration || !a.bedtime ? "Choose your usual time, chat length and bedtime." : "",
+      7: !a.goals.length || !a.mood || !a.responseLength ? "Choose at least one goal, your current mood and a reply style." : "",
+    };
+    if (validation[setupStep]) { setPageError(validation[setupStep]); return; }
+    setPageError("");
+    setSetupBusy(true);
+    try {
+      await api("/profile/onboarding", {
+        method: "PATCH",
+        body: JSON.stringify({
+          step: setupStep,
+          answers: {
+            personalization: {
+              ...userProfile.personalization,
+              onboarding: a,
+            },
+          },
+        }),
+      });
+      setSetupStep(step => Math.min(8, step + 1));
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Unable to save your progress.");
+    } finally {
+      setSetupBusy(false);
+    }
+  }
+
   async function completeSetup() {
     if (!user) return;
-    const name = setupName.trim();
+    const name = setupAnswers.name.trim();
     if (!name) { setPageError("Please tell Peraia what to call you."); return; }
-    const interests = [...new Set(setupInterests.split(",").map(value => value.trim()).filter(Boolean))].slice(0, 12);
+    const interests = [...new Set(setupAnswers.interests)].slice(0, 10);
+    const companionStyle = Number(setupAnswers.age) < 18 && setupAnswers.companionStyle === "romantic"
+      ? "friend"
+      : setupAnswers.companionStyle;
+    const profile: Profile = {
+      ...user.profile,
+      name,
+      language: setupAnswers.language,
+      interests,
+      communicationStyle: setupAnswers.responseLength === "Short"
+        ? "Concise and warm"
+        : setupAnswers.responseLength === "Detailed"
+          ? "Detailed, thoughtful and clear"
+          : "Warm and natural",
+      companionshipGoals: setupAnswers.goals.join(", ") || "A steady, thoughtful companion",
+      personalization: {
+        ...user.profile.personalization,
+        occupation: setupAnswers.occupation,
+        about: setupAnswers.dailyContext,
+        favoriteTopics: interests,
+        companionStyle,
+        onboarding: { ...setupAnswers, companionStyle, interests, goals: setupAnswers.goals.slice(0, 8) },
+      },
+    };
     setSetupBusy(true);
     setPageError("");
     try {
-      const profile: Profile = {
-        ...user.profile,
-        name,
-        language: setupLanguage,
-        interests,
-        communicationStyle: setupPersona === "mentor" ? "Encouraging and practical" :
-          setupPersona === "listener" ? "Calm and patient" :
-          setupPersona === "romantic" ? "Affectionate, playful and respectful" : "Warm and natural",
-        companionshipGoals: setupPersona === "mentor" ? "Thoughtful guidance and accountability" :
-          setupPersona === "listener" ? "A patient space to talk and reflect" :
-          setupPersona === "romantic" ? "An affectionate AI companion with healthy boundaries" : "A close, curious and supportive friend",
-        personalization: { ...user.profile.personalization, companionStyle: setupPersona },
-      };
       const result = await api<{ user: User }>("/profile", {
         method: "PUT",
         body: JSON.stringify({ profile }),
       });
-      setUser(current => current ? { ...current, ...result.user, profile: { ...emptyProfile, ...result.user.profile, personalization: { ...emptyProfile.personalization, ...result.user.profile.personalization } } } : current);
+      setUser(current => current ? {
+        ...current,
+        ...result.user,
+        profile: {
+          ...emptyProfile,
+          ...result.user.profile,
+          personalization: { ...emptyProfile.personalization, ...result.user.profile.personalization },
+        },
+      } : current);
       setSetupRequired(false);
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "Unable to save your companion profile.");
@@ -455,11 +598,11 @@ function App() {
     setPassword("");
   }
 
-  async function sendMessage() {
-    const text = input.trim();
+  async function sendMessage(messageOverride?: string) {
+    const text = (messageOverride ?? input).trim();
     const p = window.puter;
     if (!text || sending || !user || !puterUser || !p) return;
-    setInput(""); setSending(true); setStreamingText(""); setPageError("");
+    if (messageOverride === undefined) setInput(""); setSending(true); setStreamingText(""); setPageError("");
     const localUser: Message = { id: `web-${crypto.randomUUID()}`, role: "user", text, time: new Date().toISOString() };
     setMessages(current => [...current, localUser]);
     let prepared: any;
@@ -577,189 +720,245 @@ function App() {
     finally { setSavingSettings(false); }
   }
 
-  const greeting = useMemo(() => {
-    const hour = new Date().getHours();
-    return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  }, []);
 
-  if (checking) return <div className="boot"><div className="brand-mark">P</div><p>Preparing your space…</p></div>;
+  const introOverlay = introVisible ? <PeraiaIntro onDone={() => setIntroVisible(false)} /> : null;
+
+  if (checking) return <><div className="ref-loading"><div className="ref-loading-mark">P</div><p>Preparing your space…</p></div>{introOverlay}</>;
 
   if (!user) return (
-    <main className="auth-shell reference-auth-shell">
-      <section className="auth-panel reference-auth-panel">
-        <form className="auth-card reference-auth-card" onSubmit={event => { event.preventDefault(); void authenticate(); }}>
-          <div className="reference-brand"><span className="reference-brand-mark">p</span><span>peraia</span></div>
-          <div className="reference-auth-heading">
-            <span className="eyebrow dark">{mode === "login" ? "WELCOME BACK" : "YOUR SPACE STARTS HERE"}</span>
-            <h2>{mode === "login" ? "Good to see you again." : "A little closer, every day."}</h2>
-            <p className="muted">{mode === "login" ? "Sign in to continue your conversations and pick up right where you left off." : "One account for your conversations, memories and everything that makes your space yours."}</p>
+    <><div className="ref-split ref-auth-screen">
+      <aside className="ref-hero">
+        <div className="ref-hero-robot"><PeraiaMascot className="ref-hero-mascot" /></div>
+        <h2>Talk. Feel heard. Grow.</h2>
+      </aside>
+      <section className="ref-pane">
+        <form className="ref-box" onSubmit={event => { event.preventDefault(); void authenticate(); }}>
+          <div className="ref-brand"><img src="/assets/peraia-logo.svg" alt="" /><span>Peraia</span></div>
+          <h1>{mode === "register" ? "Create your account" : "Welcome back"}</h1>
+          <div className={mode === "login" ? "ref-tabs two" : "ref-tabs"}>
+            <button type="button" className={mode === "register" ? "on" : ""} onClick={() => { setMode("register"); setAuthError(""); setConfirmPassword(""); }}>Sign up</button>
+            <button type="button" className={mode === "login" ? "on" : ""} onClick={() => { setMode("login"); setAuthError(""); setConfirmPassword(""); }}>Log in</button>
           </div>
-          <div className="auth-tabs reference-auth-tabs">
-            <button type="button" className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setAuthError(""); setConfirmPassword(""); }}>Create account</button>
-            <button type="button" className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setAuthError(""); setConfirmPassword(""); }}>Sign in</button>
+          <label htmlFor="peraia-email">Email</label>
+          <input id="peraia-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required />
+          <label htmlFor="peraia-password">Password</label>
+          <div className="ref-password">
+            <input id="peraia-password" type={passwordVisible ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required />
+            <button type="button" aria-label={passwordVisible ? "Hide password" : "Show password"} onClick={() => setPasswordVisible(value => !value)}>{passwordVisible ? "Hide" : "Show"}</button>
           </div>
-          <label className="reference-field">Email address
-            <input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required />
-          </label>
-          <label className="reference-field">Password
-            <span className="reference-password-wrap">
-              <input type={passwordVisible ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required />
-              <button type="button" className="password-visibility" aria-label={passwordVisible ? "Hide password" : "Show password"} onClick={() => setPasswordVisible(value => !value)}>{passwordVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
-            </span>
-          </label>
           {mode === "register" && <>
-            <label className="reference-field">Confirm password
-              <span className="reference-password-wrap">
-                <input type={confirmVisible ? "text" : "password"} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter your password again" minLength={8} required />
-                <button type="button" className="password-visibility" aria-label={confirmVisible ? "Hide confirmation" : "Show confirmation"} onClick={() => setConfirmVisible(value => !value)}>{confirmVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
-              </span>
-            </label>
-            <div className="reference-password-meta">
-              <span>Password strength</span>
-              <div className="reference-strength" aria-label={password.length >= 12 && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong password" : password.length >= 8 ? "Fair password" : "Password too short"}>
-                {[0,1,2,3].map(index => <i key={index} className={password.length >= (index === 0 ? 8 : index === 1 ? 10 : index === 2 ? 12 : 14) ? "filled" : ""}/>)}
-              </div>
-              <span>{password.length >= 14 && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 ? "Keep it unique" : "8+ characters"}</span>
+            <label htmlFor="peraia-confirm-password">Confirm password</label>
+            <div className="ref-password">
+              <input id="peraia-confirm-password" type={confirmVisible ? "text" : "password"} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter your password again" minLength={8} required />
+              <button type="button" aria-label={confirmVisible ? "Hide confirmation" : "Show confirmation"} onClick={() => setConfirmVisible(value => !value)}>{confirmVisible ? "Hide" : "Show"}</button>
             </div>
+            <div className="ref-meter" aria-label={password.length >= 12 && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong password" : password.length >= 8 ? "Fair password" : "Password too short"}>
+              {[0,1,2,3].map(index => <i key={index} className={password.length >= (index === 0 ? 8 : index === 1 ? 10 : index === 2 ? 12 : 14) ? "on" : ""} />)}
+            </div>
+            <div className="ref-password-hint">{password.length >= 14 && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong password" : password.length >= 8 ? "Use a unique password" : "Use at least 8 characters"}</div>
+            {confirmPassword && password !== confirmPassword && <p className="ref-inline-error">The passwords don’t match.</p>}
           </>}
-          {mode === "register" && confirmPassword && password !== confirmPassword && <div className="reference-inline-error">Passwords do not match yet.</div>}
-          {authError && <div className="error-note" role="alert">{authError}</div>}
-          <button className="primary-btn full reference-submit" type="submit" disabled={authBusy || !email.trim() || password.length < 8 || (mode === "register" && !confirmPassword)}>
-            {authBusy ? "Opening your space…" : mode === "login" ? "Sign in to Peraia" : "Create my account"} <ArrowUpRight size={17}/>
+          <div className="ref-error" role="alert">{authError}</div>
+          <button className="ref-primary" type="submit" disabled={authBusy || !email.trim() || password.length < 8 || (mode === "register" && (!confirmPassword || password !== confirmPassword))}>
+            {authBusy ? "Please wait…" : mode === "register" ? "Create account" : "Log in"}
           </button>
-          <div className="auth-note reference-auth-note"><ShieldCheck size={14}/> Your Peraia account keeps your login, conversations and memories together.</div>
-          <div className="reference-auth-legal">By continuing, you agree to use Peraia thoughtfully and keep your account secure.</div>
+          <p className="ref-privacy">Peraia is an AI, not a person or a therapist. Your login, conversations and memories are stored securely in your Peraia account.</p>
         </form>
       </section>
-      <aside className="auth-art reference-auth-art">
-        <div className="reference-art-glow reference-art-glow-one"/>
-        <div className="reference-art-glow reference-art-glow-two"/>
-        <div className="auth-brand reference-hero-brand"><span className="reference-brand-mark">p</span><span>peraia</span></div>
-        <div className="reference-hero-content">
-          <PeraiaMascot className="reference-auth-mascot"/>
-          <span className="eyebrow">A LITTLE CLOSER</span>
-          <h1>Talk. Feel heard.<br/><em>Grow at your pace.</em></h1>
-          <p>A thoughtful companion for the little things, the big things, and everything in between.</p>
-        </div>
-        <div className="auth-foot reference-auth-foot"><span><ShieldCheck size={15}/> Private by design. Yours to shape.</span><span>PERAIA</span></div>
-      </aside>
-    </main>
+    </div>{introOverlay}</>
   );
 
   if (user && setupRequired) return (
-    <main className="connect-shell">
-      <div className="connect-card setup-card reference-setup-card">
-        <div className="reference-setup-mascot"><PeraiaMascot className="setup-mascot"/></div>
-        <div className="brand-mark">P</div>
-        <span className="eyebrow dark">LET'S MAKE THIS YOURS</span>
-        <h1>How should Peraia know you?</h1>
-        <p>A few details help Peraia remember the right things, speak your language and show up in the way you prefer. You can change these choices anytime.</p>
-        <label className="setup-field">What should Peraia call you?
-          <input value={setupName} onChange={event => setSetupName(event.target.value)} maxLength={80} placeholder="Your name" autoComplete="given-name"/>
-        </label>
-        <label className="setup-field">Your preferred language
-          <select value={setupLanguage} onChange={event => setSetupLanguage(event.target.value)}>
-            <option>English</option><option>Nepali</option><option>Hindi</option><option>Spanish</option><option>French</option><option>Other</option>
-          </select>
-        </label>
-        <label className="setup-field">Things you enjoy (optional)
-          <input value={setupInterests} onChange={event => setSetupInterests(event.target.value)} maxLength={400} placeholder="Music, football, technology, books…"/>
-          <small>Separate interests with commas.</small>
-        </label>
-        <div className="setup-field">
-          <span>Choose your companion style</span>
-          <div className="setup-personas">
-            {[
-              ["friend","Close friend","Warm, curious and gently playful."],
-              ["romantic","Romantic companion","Affectionate and expressive, always clear that Peraia is AI."],
-              ["mentor","Mentor","Encouraging, thoughtful and practical."],
-              ["listener","Calm listener","Patient, gentle and ready to listen."],
-            ].map(([value,label,description]) => (
-              <button type="button" key={value} className={setupPersona === value ? "setup-persona active" : "setup-persona"} onClick={() => setSetupPersona(value)}>
-                <b>{label}</b><span>{description}</span>{setupPersona === value && <Check size={16}/>}
-              </button>
-            ))}
+    <><div className="ref-split ref-onboarding-screen">
+      <aside className="ref-hero ref-onboarding-hero">
+        <div className="ref-hero-robot"><PeraiaMascot className="ref-hero-mascot" /></div>
+        <h2>{setupStep === 1 ? "Let’s get to know you." : "Nice to meet you, " + (setupAnswers.name.trim() || user.profile.name || "friend") + "."}</h2>
+      </aside>
+      <section className="ref-pane">
+        <form className="ref-box ref-onboarding-box" onSubmit={event => { event.preventDefault(); if (setupStep < 8) void advanceSetup(); else void completeSetup(); }}>
+          <div className="ref-brand"><img src="/assets/peraia-logo.svg" alt="" /><span>Peraia</span></div>
+          <p className="ref-step">Step {setupStep} of 8</p>
+          <div className="ref-progress"><i style={{ width: (setupStep / 8 * 100) + "%" }} /></div>
+          <h1>{[
+            "First, what’s your name?",
+            "How old are you?",
+            "Your preferred language",
+            "Things you enjoy",
+            "Tell me about your day",
+            "When do you have time?",
+            "What would help most?",
+            "Choose your companion style",
+          ][setupStep - 1]}</h1>
+          <div className="ref-step-content">
+            {setupStep === 1 && <>
+              <label htmlFor="setup-name">Your name</label>
+              <input id="setup-name" autoFocus value={setupAnswers.name} onChange={e => setSetupAnswers(a => ({ ...a, name: e.target.value }))} maxLength={80} placeholder="What should I call you?" autoComplete="given-name" />
+            </>}
+            {setupStep === 2 && <>
+              <label htmlFor="setup-age">Age</label>
+              <input id="setup-age" autoFocus type="number" inputMode="numeric" min={13} max={120} value={setupAnswers.age} onChange={e => setSetupAnswers(a => ({ ...a, age: e.target.value }))} placeholder="Your age" />
+              <p className="ref-helper">Peraia is for people aged 13 and over.</p>
+            </>}
+            {setupStep === 3 && <>
+              <label>Choose a language</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["English","नेपाली","हिन्दी","Español","日本語"].map(language => <button type="button" key={language} className={setupAnswers.language === language ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, language }))}>{language}</button>)}
+              </div>
+            </>}
+            {setupStep === 4 && <>
+              <label>Pick as many as you like</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["Music","Movies","Books","Games","Travel","Food","Fitness","Art","Tech","Nature"].map(interest => <button type="button" key={interest} className={setupAnswers.interests.includes(interest) ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, interests: a.interests.includes(interest) ? a.interests.filter(v => v !== interest) : [...a.interests, interest] }))}>{interest}</button>)}
+              </div>
+            </>}
+            {setupStep === 5 && <>
+              <label>What do you do?</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["Student","Working","Both","Something else"].map(occupation => <button type="button" key={occupation} className={setupAnswers.occupation === occupation ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, occupation }))}>{occupation}</button>)}
+              </div>
+              <label htmlFor="setup-day">What did you do today? <span className="ref-optional">OPTIONAL</span></label>
+              <textarea id="setup-day" rows={3} value={setupAnswers.dailyContext} onChange={e => setSetupAnswers(a => ({ ...a, dailyContext: e.target.value }))} maxLength={600} placeholder="Anything, big or small" />
+            </>}
+            {setupStep === 6 && <>
+              <label>Usual time to chat</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["Morning","Afternoon","Evening","Late night"].map(value => <button type="button" key={value} className={setupAnswers.availability === value ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, availability: value }))}>{value}</button>)}
+              </div>
+              <label>How long?</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["5 min","15 min","30 min+"].map(value => <button type="button" key={value} className={setupAnswers.duration === value ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, duration: value }))}>{value}</button>)}
+              </div>
+              <label htmlFor="setup-bedtime">Usual bedtime</label>
+              <input id="setup-bedtime" type="time" value={setupAnswers.bedtime} onChange={e => setSetupAnswers(a => ({ ...a, bedtime: e.target.value }))} />
+            </>}
+            {setupStep === 7 && <>
+              <label>I’m here to</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["Unwind","Feel heard","Stay motivated","Build habits","Just chat"].map(goal => <button type="button" key={goal} className={setupAnswers.goals.includes(goal) ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, goals: a.goals.includes(goal) ? a.goals.filter(v => v !== goal) : [...a.goals, goal] }))}>{goal}</button>)}
+              </div>
+              <label>Lately I feel</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["Good","Okay","Stressed","Low"].map(mood => <button type="button" key={mood} className={setupAnswers.mood === mood ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, mood }))}>{mood}</button>)}
+              </div>
+              <label>Replies should be</label>
+              <div className="ref-chips" data-mascot-wink>
+                {["Short","Detailed"].map(value => <button type="button" key={value} className={setupAnswers.responseLength === value ? "on" : ""} onClick={() => setSetupAnswers(a => ({ ...a, responseLength: value }))}>{value}</button>)}
+              </div>
+            </>}
+            {setupStep === 8 && <>
+              <div className="ref-style-options" data-mascot-wink>
+                {[
+                  ["friend","Close friend","Warm, curious and gently playful.",Heart],
+                  ["romantic","Romantic companion","Affectionate and expressive, always clear that Peraia is AI.",Sparkles],
+                  ["mentor","Mentor","Encouraging, thoughtful and practical.",Sun],
+                  ["listener","Calm listener","Patient, gentle and ready to listen.",Moon],
+                ].map(([value,label,description,Icon]: any) => (
+                  <button type="button" key={value} disabled={value === "romantic" && Number(setupAnswers.age) < 18} className={setupAnswers.companionStyle === value ? "ref-style-option on" : "ref-style-option"} onClick={() => setSetupAnswers(a => ({ ...a, companionStyle: value }))}>
+                    <span><b>{label}</b><small>{value === "romantic" && Number(setupAnswers.age) < 18 ? "Available from age 18." : description}</small></span>
+                    {setupAnswers.companionStyle === value && <Check size={17} />}
+                  </button>
+                ))}
+              </div>
+            </>}
           </div>
-        </div>
-        {pageError && <div className="error-note">{pageError}</div>}
-        <button className="primary-btn full" disabled={setupBusy || !setupName.trim()} onClick={completeSetup}>{setupBusy ? "Saving your profile…" : "Save my preferences"} <ArrowUpRight size={17}/></button>
-        <div className="auth-note"><ShieldCheck size={14}/> Your profile and memories are stored in your private Peraia account.</div>
-      </div>
-    </main>
+          <div className="ref-error" role="alert">{pageError}</div>
+          <div className="ref-actions">
+            <button type="button" className="ref-secondary" disabled={setupStep === 1 || setupBusy} onClick={() => { setPageError(""); setSetupStep(step => Math.max(1, step - 1)); }}>Back</button>
+            <button type="submit" className="ref-primary" disabled={setupBusy}>{setupBusy ? "Saving…" : setupStep === 8 ? "Meet Peraia" : "Continue"}</button>
+          </div>
+          <p className="ref-privacy">You can update your preferences any time in your Peraia account.</p>
+        </form>
+      </section>
+    </div>{introOverlay}</>
   );
 
-
-
   return (
-    <div className="app-shell">
-      <aside className={mobileSidebar ? "sidebar open" : "sidebar"}>
-        <div className="sidebar-head"><div className="brand-lockup"><div className="brand-mark">P</div><span>peraia</span></div><button className="icon-btn mobile-only" onClick={() => setMobileSidebar(false)}><X size={18}/></button></div>
-        <div className="new-chat" aria-label="One continuous conversation"><SquarePen size={16}/> <span>Lifetime conversation</span><span className="new-pill">ONE</span></div>
-        <div className="sidebar-section"><span className="section-label">YOUR SPACE</span><button className={memoryOpen ? "nav-item selected" : "nav-item"} onClick={() => { setMemoryOpen(v => !v); setSettingsOpen(false); }}><Brain size={17}/> Memories <span className="nav-count">{memories.length}</span></button><button className={settingsOpen ? "nav-item selected" : "nav-item"} onClick={() => { setSettingsOpen(v => !v); setMemoryOpen(false); }}><Settings2 size={17}/> Companion settings</button></div>
-        <div className="sidebar-spacer"/>
-        <div className="sidebar-model"><div className="model-icon"><PeraiaMascot className="sidebar-mascot"/></div><div><b>Google Gemini</b><span>{puterUser ? `Connected${puterUser.username ? ` · ${puterUser.username}` : ""}` : "Connect to enable AI chat"}</span></div><span className="online-dot"/></div>
-        <div className="account-card"><div className="avatar">{(user.profile.name || user.email).slice(0,1).toUpperCase()}</div><div className="account-copy"><b>{user.profile.name || "Your account"}</b><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={16}/></button></div>
-      </aside>
-      {mobileSidebar && <button className="scrim" aria-label="Close menu" onClick={() => setMobileSidebar(false)}/>}
-      <main className="main-panel">
-        <header className="topbar"><div className="top-left"><button className="icon-btn mobile-only" onClick={() => setMobileSidebar(true)}><Menu size={19}/></button><div><span className="eyebrow dark">YOUR PRIVATE SPACE</span><h2>{greeting}{user.profile.name ? `, ${user.profile.name}` : ""}.</h2></div></div><div className="top-actions"><span className="connection-label"><span className="online-dot"/> {puterUser ? "Google Gemini connected" : "AI not connected"}</span><button className="icon-btn" onClick={() => setSettingsOpen(v => !v)} title="Settings"><Settings2 size={18}/></button></div></header>
-        {memoryOpen ? (
-          <section className="drawer-view"><div className="drawer-head"><div><span className="eyebrow dark">WHAT PERAIA REMEMBERS</span><h1>Your memories</h1><p>Useful details are retrieved when they matter. You can review them here.</p></div><button className="icon-btn" onClick={() => setMemoryOpen(false)}><X size={18}/></button></div>
-            <div className="memory-grid">{memories.length ? memories.map(m => <article className="memory-card" key={m.id}><div className="memory-type">{m.type.replaceAll("_"," ")}</div><p>{m.text}</p><span>Importance {Math.round((m.importance || 0.5)*100)}%</span></article>) : <div className="empty-memory"><Brain size={28}/><b>Your memory will grow with conversation.</b><span>Peraia keeps meaningful details, not just a transcript.</span></div>}</div>
-          </section>
-        ) : settingsOpen ? (
-          <section className="drawer-view"><div className="drawer-head"><div><span className="eyebrow dark">MAKE IT YOURS</span><h1>Companion settings</h1><p>Choose the conversation style that feels right. Peraia remains transparent that it is an AI.</p></div><button className="icon-btn" onClick={() => setSettingsOpen(false)}><X size={18}/></button></div>
-            <div className="settings-card"><h3>How should Peraia show up?</h3><div className="persona-options">
-              {[
-                ["friend","A close friend","Warm, relaxed, curious and gently playful.",Heart],
-                ["romantic","Affectionate companion","Tender, expressive and caring; always clear it is AI.",Sparkles],
-                ["mentor","Mentor","Encouraging, thoughtful and practical.",Sun],
-                ["listener","Calm listener","Patient, validating and never rushed.",Moon],
-              ].map(([value,label,desc,Icon]: any) => <button key={value} className={user.profile.personalization?.companionStyle === value ? "persona-option active" : "persona-option"} disabled={savingSettings} onClick={() => savePersona(value)}><Icon size={19}/><span><b>{label}</b><small>{desc}</small></span>{user.profile.personalization?.companionStyle === value && <Check size={17}/>}</button>)}
-            </div></div>
-            <div className="settings-card"><h3>Gentle check-ins</h3><p>Peraia may send a limited check-in when a meaningful event or recent conversation makes one useful. It respects quiet hours and daily limits.</p><label className="switch-row"><span><b>Allow proactive check-ins</b><small>At most two thoughtful check-ins per day, with cooldowns.</small></span><input type="checkbox" checked={proactive} disabled={savingSettings} onChange={e => updateProactive(e.target.checked)}/></label></div>
-            <div className="settings-card"><h3>Improve Peraia (optional)</h3><p>Your chat history stays in your private Peraia database either way. When enabled, new user/assistant pairs are also copied into a separate training dataset for later review. This is off by default and can be revoked.</p><label className="switch-row"><span><b>Contribute future conversations to training</b><small>Only future turns. Turning this off deletes your separate training records.</small></span><input type="checkbox" checked={trainingConsent} disabled={trainingBusy} onChange={e => updateTraining(e.target.checked)}/></label></div>
-            <div className="settings-card ai-provider-settings">
-              <div className="ai-provider-heading"><div><span className="eyebrow dark">AI PROVIDER</span><h3>Google Gemini</h3></div><span className={puterUser ? "provider-status connected" : "provider-status"}>{puterUser ? "Connected" : "Not connected"}</span></div>
-              <p>Connect your own Puter account to generate Gemini replies. Peraia does not need a Gemini API key and does not pay for your AI usage. Puter includes a free monthly allowance; additional usage may require a Puter upgrade.</p>
-              {puterUser ? <div className="provider-account-row"><span>Connected account: <b>{puterUser.username || "Puter account"}</b></span><div><button className="inline-link" disabled={puterConnecting} onClick={() => void connectPuter(true)}>Switch account</button><button className="inline-link" disabled={puterConnecting} onClick={() => void disconnectPuter()}>Disconnect</button></div></div> :
-                <button className="primary-btn ai-connect-button" disabled={!puterReady || puterConnecting} onClick={() => void connectPuter()}>{puterConnecting ? "Connecting…" : puterReady ? "Connect Puter account" : "Loading secure AI connection…"} <ArrowUpRight size={16}/></button>}
-              {pageError && !puterUser && <div className="error-note ai-provider-error" role="alert">{pageError}</div>}
+    <><div className="ref-chat-shell">
+      <main className="ref-chat-card">
+        <header className="ref-chat-side">
+          <div className="ref-chat-side-top">
+            <PeraiaMascot className="ref-chat-mascot" expression={breathing ? "half" : "normal"} />
+            <div className="ref-side-brand"><b>Peraia</b><small>AI {(user.profile.personalization?.companionStyle || "friend").toLowerCase()}</small></div>
+          </div>
+          <div className="ref-checkin">
+            <p>How are you feeling?</p>
+            <div className="ref-mood-chips">
+              {["Good","Calm","Low","Stressed"].map(mood => <button type="button" key={mood} className={currentMood === mood ? "on" : ""} onClick={() => { setCurrentMood(mood); setMemoryOpen(false); setSettingsOpen(false); if (puterUser) void sendMessage("I feel " + mood.toLowerCase()); else setInput("I feel " + mood.toLowerCase()); }}>{mood}</button>)}
             </div>
-            <div className="settings-card subtle-card"><ShieldCheck size={17}/><span>Your Peraia login, profile, conversation and memories are stored under the same account.</span></div>
-          </section>
-        ) : (
-          <section className="chat-view">
-            {!puterUser ? (
-              <div className="ai-connect-wrap">
-                <div className="ai-connect-card">
-                  <div className="welcome-symbol"><Sparkles size={24}/></div>
-                  <span className="eyebrow dark">ONE-TIME SETUP</span>
-                  <h1>Connect Google Gemini</h1>
-                  <p>Link a Puter account to turn on private, model-generated replies. Peraia keeps your account, lifetime chat and memories; Gemini handles the response generation through your own Puter allowance.</p>
-                  <button className="primary-btn ai-connect-button" disabled={!puterReady || puterConnecting} onClick={() => void connectPuter()}>{puterConnecting ? "Connecting…" : puterReady ? "Connect Puter account" : "Loading secure AI connection…"} <ArrowUpRight size={17}/></button>
-                  <div className="ai-connect-foot"><ShieldCheck size={14}/> No Gemini API key is stored in Peraia. Puter's free allowance is subject to its own usage limits; upgrades are optional and controlled by your Puter account.</div>
-                  {pageError && <div className="error-note ai-provider-error" role="alert">{pageError}</div>}
-                  <button className="inline-link ai-refresh-link" onClick={() => void refreshPuter()}>Already connected? Check connection again</button>
+            {breathing && <div className="ref-breath-state">{breathElapsed % 12 < 4 ? "Breathe in" : breathElapsed % 12 < 6 ? "Hold" : "Breathe out"}</div>}
+            <button type="button" className="ref-breathe" onClick={() => { if (breathing) { setBreathing(false); setBreathElapsed(0); } else { setBreathElapsed(0); setBreathing(true); } }}>{breathing ? "Stop" : "Breathe with me"}</button>
+          </div>
+          <nav className="ref-sidebar-links" aria-label="Peraia navigation">
+            <button type="button" className={memoryOpen ? "on" : ""} onClick={() => { setMemoryOpen(true); setSettingsOpen(false); }}><Brain size={15}/> Memories <span>{memories.length}</span></button>
+            <button type="button" className={settingsOpen ? "on" : ""} onClick={() => { setSettingsOpen(true); setMemoryOpen(false); }}><Settings2 size={15}/> Companion settings</button>
+            <button type="button" onClick={() => { setMemoryOpen(false); setSettingsOpen(false); }}><MessageCircle size={15}/> Conversation</button>
+          </nav>
+          <div className="ref-side-foot"><ShieldCheck size={14}/> Your Peraia account and memories are private to you.</div>
+          <button type="button" className="ref-logout" onClick={() => void signOut()}><LogOut size={14}/> Log out</button>
+        </header>
+        <section className="ref-chat-main">
+          {memoryOpen ? (
+            <section className="ref-chat-page">
+              <div className="ref-page-head"><div><span>WHAT PERAIA REMEMBERS</span><h1>Your memories</h1><p>Useful details are brought back when they matter. You can review them here.</p></div><button type="button" onClick={() => setMemoryOpen(false)} aria-label="Back to conversation"><X size={18}/></button></div>
+              <div className="ref-memory-grid">
+                {memories.length ? memories.map(memory => <article className="ref-memory-card" key={memory.id}><span>{memory.type.replaceAll("_"," ")}</span><p>{memory.text}</p><small>Importance {Math.round((memory.importance || 0.5) * 100)}%</small></article>) : <div className="ref-empty-memory"><PeraiaMascot className="ref-empty-mascot"/><b>Your memory will grow with conversation.</b><small>Peraia keeps meaningful details, not just a transcript.</small></div>}
+              </div>
+            </section>
+          ) : settingsOpen ? (
+            <section className="ref-chat-page">
+              <div className="ref-page-head"><div><span>MAKE IT YOURS</span><h1>Companion settings</h1><p>Choose the conversation style that feels right.</p></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Back to conversation"><X size={18}/></button></div>
+              <div className="ref-settings-card">
+                <h3>How should Peraia show up?</h3>
+                <div className="ref-style-options">
+                  {[
+                    ["friend","Close friend","Warm, relaxed, curious and gently playful.",Heart],
+                    ["romantic","Romantic companion","Tender and expressive; always clear it is AI.",Sparkles],
+                    ["mentor","Mentor","Encouraging, thoughtful and practical.",Sun],
+                    ["listener","Calm listener","Patient, validating and never rushed.",Moon],
+                  ].map(([value,label,description,Icon]: any) => <button key={value} disabled={savingSettings || (value === "romantic" && Number(setupAnswers.age) < 18)} className={user.profile.personalization?.companionStyle === value ? "ref-style-option on" : "ref-style-option"} onClick={() => void savePersona(value)}><span><b>{label}</b><small>{description}</small></span>{user.profile.personalization?.companionStyle === value && <Check size={17}/>}</button>)}
                 </div>
               </div>
-            ) : (
-              <>
-            <div className="conversation-meta"><div className="meta-icon"><MessageCircle size={17}/></div><div><b>Lifetime conversation</b><span>One continuous thread · private to your account</span></div><div className="meta-model">GOOGLE GEMINI</div></div>
-            <div className="messages" ref={scrollRef}>
-              {messages.length === 0 && !sending ? <div className="welcome-block"><div className="welcome-symbol"><Sparkles size={24}/></div><span className="eyebrow dark">A FRESH PAGE, SAME COMPANION</span><h1>What’s on your<br/><em>mind today?</em></h1><p>I’ll keep the important context from our conversations, so you don’t have to start from zero each time.</p><div className="starter-prompts"><button onClick={() => setInput("I want to talk through something on my mind.")}>Talk something through <ArrowUpRight size={14}/></button><button onClick={() => setInput("Help me make sense of my week.")}>Reflect on my week <ArrowUpRight size={14}/></button></div></div> : messages.map(message => <article className={message.role === "user" ? "message-row user-row" : "message-row assistant-row"} key={message.id}><div className="message-avatar">{message.role === "user" ? <UserRound size={16}/> : <Sparkles size={16}/>}</div><div className="message-content"><div className="message-name">{message.role === "user" ? "You" : "Peraia"} <time>{timeLabel(message.time)}</time></div><div className={message.role === "user" ? "bubble user-bubble" : "bubble assistant-bubble"}>{message.text}</div></div></article>)}
-              {sending && <article className="message-row assistant-row"><div className="message-avatar"><Sparkles size={16}/></div><div className="message-content"><div className="message-name">Peraia <time>thinking with Peraia</time></div><div className="bubble assistant-bubble">{streamingText || <span className="typing"><i/><i/><i/></span>}</div></div></article>}
-              <div className="bottom-anchor"/>
-            </div>
-            {pageError && <div className="chat-error"><CircleHelp size={15}/>{pageError}<button onClick={() => setPageError("")}><X size={14}/></button></div>}
-            <div className="composer-wrap"><div className="composer"><textarea ref={composerRef} rows={1} value={input} onChange={e => setInput(e.target.value)} placeholder="Write what’s on your mind…" onKeyDown={e => { if(e.key === "Enter" && !e.shiftKey){e.preventDefault(); void sendMessage();} }} disabled={sending}/><div className="composer-bottom"><span><ShieldCheck size={13}/> Your conversation is stored privately in Peraia</span><button className="send-btn" disabled={!input.trim() || sending} onClick={() => void sendMessage()}>{sending ? <span className="mini-spinner"/> : <Send size={16}/>}</button></div></div><div className="composer-note">Peraia is an AI companion. It can make mistakes; important decisions deserve a second look.</div></div>
-          
-              </>
-            )}
-          </section>
-        )}
+              <div className="ref-settings-card"><h3>Gentle check-ins</h3><p>Peraia may send a limited check-in when a meaningful event or recent conversation makes one useful.</p><label className="ref-switch"><span><b>Allow proactive check-ins</b><small>At most two thoughtful check-ins per day, with cooldowns.</small></span><input type="checkbox" checked={proactive} disabled={savingSettings} onChange={e => void updateProactive(e.target.checked)} /></label></div>
+              <div className="ref-settings-card"><h3>Improve Peraia (optional)</h3><p>Your chat history stays in your private Peraia database. When enabled, future conversation pairs are also copied into a separate training dataset. This is off by default and can be revoked.</p><label className="ref-switch"><span><b>Contribute future conversations to training</b><small>Only future turns. Turning this off deletes your separate training records.</small></span><input type="checkbox" checked={trainingConsent} disabled={trainingBusy} onChange={e => void updateTraining(e.target.checked)} /></label></div>
+              <div className="ref-settings-card">
+                <div className="ref-provider-head"><div><span>AI PROVIDER</span><h3>Google Gemini</h3></div><small>{puterUser ? "Connected" : "Not connected"}</small></div>
+                <p>Connect your own Puter account to generate Gemini replies. Peraia does not need a Gemini API key and does not pay for your AI usage.</p>
+                {puterUser ? <div className="ref-provider-actions"><span>Connected as {puterUser.username || "Puter account"}</span><button type="button" onClick={() => void connectPuter(true)}>Switch account</button><button type="button" onClick={() => void disconnectPuter()}>Disconnect</button></div> : <button type="button" className="ref-secondary" disabled={!puterReady || puterConnecting} onClick={() => void connectPuter()}>{puterConnecting ? "Connecting…" : "Connect Puter account"}</button>}
+              </div>
+              {pageError && <p className="ref-inline-error" role="alert">{pageError}</p>}
+              <button type="button" className="ref-settings-signout" onClick={() => void signOut()}>Sign out of Peraia</button>
+            </section>
+          ) : (
+            <>
+              <div className="ref-log" ref={scrollRef} aria-live="polite">
+                {messages.length === 0 && !sending ? (
+                  <div className="ref-welcome">
+                    <PeraiaMascot className="ref-welcome-mascot" />
+                    <div className="ref-bubble ai">Hi{user.profile.name ? ", " + user.profile.name : ""}! I’m Peraia, your AI companion. There’s no rush here. Say as much or as little as you like. How are you, really?</div>
+                    {!puterUser && <div className="ref-provider-inline">
+                      <span>{puterReady ? "Connect Google Gemini with your Puter account to start chatting." : "Preparing your secure Google Gemini connection…"}</span>
+                      <button type="button" disabled={!puterReady || puterConnecting} onClick={() => void connectPuter()}>{puterConnecting ? "Connecting…" : "Connect Google Gemini"}</button>
+                      <button type="button" className="ref-provider-refresh" onClick={() => void refreshPuter()}>Already connected? Check again</button>
+                    </div>}
+                  </div>
+                ) : (
+                  <div className="ref-message-list">
+                    {messages.map(message => <div key={message.id} className={message.role === "user" ? "ref-bubble me" : "ref-bubble ai"}>{message.text}</div>)}
+                    {sending && <div className="ref-think" aria-label="Peraia is typing"><i/><i/><i/></div>}
+                  </div>
+                )}
+              </div>
+              {pageError && puterUser && <p className="ref-error ref-chat-error" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}><X size={13}/></button></p>}
+              {messages.length === 0 && <div className="ref-quick">{["Pretty good","A bit tired","I need to talk"].map(prompt => <button type="button" key={prompt} onClick={() => puterUser ? void sendMessage(prompt) : setInput(prompt)}>{prompt}</button>)}</div>}
+              <form className="ref-send" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
+                <textarea ref={composerRef} rows={1} value={input} onChange={e => setInput(e.target.value)} placeholder={puterUser ? "Type a message…" : "Connect Google Gemini to start chatting…"} aria-label="Message" enterKeyHint="send" onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendMessage(); } }} disabled={!puterUser || sending} />
+                <button className="ref-primary ref-send-btn" type="submit" aria-label="Send" disabled={!puterUser || !input.trim() || sending}>{sending ? <span className="mini-spinner"/> : <Send size={18}/>}</button>
+              </form>
+            </>
+          )}
+        </section>
       </main>
-    </div>
+    </div>{introOverlay}</>
   );
 }
 

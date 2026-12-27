@@ -20,7 +20,7 @@ async function ensureLifetimeConversation(userId) {
   if (!Number.isInteger(uid) || uid <= 0) throw new Error('A valid user ID is required.');
 
   if (process.env.PERAIA_SQL_PROXY_URL) {
-    const row = await db.get('SELECT * FROM peraia_ensure_lifetime_conversation(?)', uid);
+    const row = await db.get('SELECT * FROM peraia_ensure_lifetime_conversation(?::integer)', uid);
     return normalize(row);
   }
 

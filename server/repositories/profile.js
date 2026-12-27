@@ -95,6 +95,8 @@ async function updateOnboardingDraft(userId, draft, step) {
   if (!row) throw new Error('User not found');
   const existing = parseJson(row.onboarding_json, { completed: false, answers: {} });
   const answers = { ...(existing.answers || {}), ...(draft || {}), step };
+  const serialized = JSON.stringify({ ...existing, completed: Boolean(existing.completed), step, answers });
+  await getDb().run('UPDATE users SET onboarding_json=?,updated_at=? WHERE id=?', serialized, now, id);
   await getDb().run(
     `INSERT INTO user_onboarding(user_id,completed,answers_json,completed_at) VALUES(?,?,?,NULL)
      ON CONFLICT(user_id) DO UPDATE SET answers_json=excluded.answers_json`,

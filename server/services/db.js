@@ -3,7 +3,7 @@ const path = require('path');
 
 let db;
 
-const SCHEMA_VERSION = 33;
+const SCHEMA_VERSION = 35;
 const schemaPath = path.join(__dirname, '..', 'database', 'schema.sql');
 
 async function seedCompatibilityData() {
@@ -307,6 +307,19 @@ function toPostgresSql(sql) {
     "($1::jsonb ->> '$2')",
   );
   value = value.replace(/datetime\(\s*'now'\s*\)/gi, "NOW()::text");
+  value = value.replace(
+    /json_each\(\s*([a-z_][a-z0-9_.]*)\s*\)/gi,
+    'jsonb_array_elements_text($1::jsonb) AS alias(value)',
+  );
+  value = value.replace(
+    /julianday\(\s*COALESCE\(\s*([a-z_][a-z0-9_.]*)\s*,\s*\?\s*\)\s*\)\s*-\s*julianday\(\s*\?\s*\)/gi,
+    'EXTRACT(EPOCH FROM (COALESCE($1, ?)::timestamptz - ?::timestamptz))',
+  );
+  // SQLite scalar MAX(a, b) is PostgreSQL GREATEST(a, b).
+  value = value.replace(
+    /\bMAX\(\s*([^(),]+?)\s*,\s*([^(),]+?)\s*\)/gi,
+    'GREATEST($1, $2)',
+  );
   let output = '';
   let parameter = 0;
   let quote = null;
@@ -422,6 +435,12 @@ async function connectDb(dbPath) {
   if (process.env.PERAIA_SQL_PROXY_URL) {
     db = createProxyDb();
     await db.get('SELECT 1 AS connected');
+    const now = new Date().toISOString();
+    await db.run(
+      `INSERT INTO schema_meta(key,value,updated_at) VALUES('schema_version',?,?)
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`,
+      String(SCHEMA_VERSION), now,
+    );
     return db;
   }
   return connectSqliteDb(dbPath);
@@ -437,4 +456,4 @@ async function closeDb() {
   db = undefined;
 }
 
-module.exports = { connectDb, getDb, closeDb, SCHEMA_VERSION, schemaPath };
+module.exports = { connectDb, getDb, closeDb, SCHEMA_VERSION, schemaPath, toPostgresSql };
