@@ -449,6 +449,9 @@ function App() {
     const name = setupAnswers.name.trim();
     if (!name) { setPageError("Please tell Peraia what to call you."); return; }
     const interests = [...new Set(setupAnswers.interests)].slice(0, 10);
+    const companionStyle = Number(setupAnswers.age) < 18 && setupAnswers.companionStyle === "romantic"
+      ? "friend"
+      : setupAnswers.companionStyle;
     const profile: Profile = {
       ...user.profile,
       name,
@@ -465,8 +468,8 @@ function App() {
         occupation: setupAnswers.occupation,
         about: setupAnswers.dailyContext,
         favoriteTopics: interests,
-        companionStyle: setupAnswers.companionStyle,
-        onboarding: { ...setupAnswers, interests, goals: setupAnswers.goals.slice(0, 8) },
+        companionStyle,
+        onboarding: { ...setupAnswers, companionStyle, interests, goals: setupAnswers.goals.slice(0, 8) },
       },
     };
     setSetupBusy(true);
