@@ -20,7 +20,7 @@ jobs:
   web-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Check out the PR source commit directly. This keeps validation independent
           # of GitHub's synthetic pull-request merge ref availability.
@@ -36,11 +36,11 @@ jobs:
   backend-regressions:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Check out the PR source commit directly. This keeps validation independent
           # of GitHub's synthetic pull-request merge ref availability.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
