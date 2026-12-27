@@ -13,7 +13,7 @@ export default function PeraiaMascot({ className = "" }: Props) {
     setDragging(true);
   }
 
-  function moveDrag(event: React.PointerEvent<HTMLDivElement>) {
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
     if (!pointer.current.active) return;
     setOffset({
       x: Math.max(-16, Math.min(16, event.clientX - pointer.current.x)),
