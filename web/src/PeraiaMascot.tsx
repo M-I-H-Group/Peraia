@@ -68,7 +68,7 @@ export default function PeraiaMascot({ className = "", expression }: Props) {
 
   return (
     <div
-      className={\`peraia-mascot \${className} \${dragging ? "is-dragging" : ""}\`}
+      className={"peraia-mascot " + className + (dragging ? " is-dragging" : "")}
       data-e={face || "normal"}
       role="img"
       aria-label="Peraia, your AI companion. You can gently move the mascot."
@@ -76,7 +76,7 @@ export default function PeraiaMascot({ className = "", expression }: Props) {
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
-      style={{ transform: \`translate3d(\${offset.x}px,\${offset.y}px,0) rotate(\${offset.x * 0.08}deg)\` }}
+      style={{ transform: "translate3d(" + offset.x + "px," + offset.y + "px,0) rotate(" + (offset.x * 0.08) + "deg)" }}
     >
       <img className="peraia-mascot-body" src="/assets/peraia-companion.webp" alt="" draggable={false} decoding="async" />
       <img className="peraia-mascot-eyes" src="/assets/peraia-eyes.svg" alt="" draggable={false} decoding="async" />

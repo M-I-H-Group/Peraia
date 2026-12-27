@@ -715,7 +715,7 @@ function App() {
       </aside>
       <section className="ref-pane">
         <form className="ref-box ref-onboarding-box" onSubmit={event => { event.preventDefault(); if (setupStep < 8) void advanceSetup(); else void completeSetup(); }}>
-          <div className="ref-brand"><img src="/assets/peraia-logo.webp" alt="" /><span>Peraia</span></div>
+          <div className="ref-brand"><img src="/assets/peraia-logo.svg" alt="" /><span>Peraia</span></div>
           <p className="ref-step">Step {setupStep} of 8</p>
           <div className="ref-progress"><i style={{ width: (setupStep / 8 * 100) + "%" }} /></div>
           <h1>{[
