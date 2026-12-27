@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 
 type Props = { className?: string };
 
@@ -7,7 +7,7 @@ export default function PeraiaMascot({ className = "" }: Props) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
 
-  function beginDrag(event: React.PointerEvent<HTMLDivElement>) {
+  function beginDrag(event: PointerEvent<HTMLDivElement>) {
     pointer.current = { x: event.clientX - offset.x, y: event.clientY - offset.y, active: true };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
@@ -39,7 +39,7 @@ export default function PeraiaMascot({ className = "" }: Props) {
       style={{ transform: `translate3d(${offset.x}px,${offset.y}px,0) rotate(${offset.x * 0.08}deg)` }}
     >
       <img
-        src="/assets/peraia-companion.jpg"
+        src="/assets/peraia-companion.webp"
         alt=""
         draggable={false}
         decoding="async"
