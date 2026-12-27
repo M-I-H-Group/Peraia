@@ -221,6 +221,64 @@ function friendlyPuterError(error: unknown): string {
 }
 
 
+
+function PeraiaIntro({ onDone }: { onDone: () => void }) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const mascotRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    const mascot = mascotRef.current;
+    if (!overlay || !mascot) return;
+    let active = true;
+    const timers: number[] = [];
+    const finish = () => { if (active) onDone(); };
+    const skip = (event: KeyboardEvent) => { if (event.key === "Escape") finish(); };
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.addEventListener("keydown", skip);
+    if (reduced) {
+      timers.push(window.setTimeout(finish, 1400));
+    } else {
+      timers.push(window.setTimeout(() => overlay.classList.add("is-ready"), 60));
+      timers.push(window.setTimeout(() => {
+        if (!active || !mascot.isConnected) return;
+        const target = document.querySelector<HTMLElement>(".ref-hero-mascot,.ref-chat-mascot");
+        const from = mascot.getBoundingClientRect();
+        const to = target?.getBoundingClientRect();
+        overlay.classList.add("is-leaving");
+        if (to && from.width > 0) {
+          const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+          const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+          const scale = Math.min(1, to.width / from.width);
+          mascot.animate(
+            [
+              { transform: "translate(0,0) scale(1)", opacity: 1 },
+              { transform: "translate(" + dx + "px," + dy + "px) scale(" + scale + ")", opacity: .12 },
+            ],
+            { duration: 850, easing: "cubic-bezier(.7,0,.2,1)", fill: "forwards" },
+          );
+        }
+      }, 2300));
+      timers.push(window.setTimeout(finish, 3250));
+    }
+    return () => {
+      active = false;
+      timers.forEach(window.clearTimeout);
+      document.removeEventListener("keydown", skip);
+    };
+  }, [onDone]);
+
+  return (
+    <div ref={overlayRef} className="ref-intro-overlay" onClick={onDone} role="button" tabIndex={0} aria-label="Skip Peraia introduction">
+      <div className="ref-intro-stage">
+        <div ref={mascotRef} className="ref-intro-mascot"><PeraiaMascot className="ref-intro-robot" /></div>
+        <div className="ref-intro-word"><h1>Peraia</h1><p>A little closer</p></div>
+      </div>
+      <small>Tap to skip</small>
+    </div>
+  );
+}
+
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -238,6 +296,7 @@ function App() {
   const [puterUser, setPuterUser] = useState<{ uuid: string; username?: string } | null>(null);
   const [puterConnecting, setPuterConnecting] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [introVisible, setIntroVisible] = useState(true);
   const [mode, setMode] = useState<"login" | "register">("register");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -662,10 +721,12 @@ function App() {
   }
 
 
-  if (checking) return <div className="ref-loading"><div className="ref-loading-mark">P</div><p>Preparing your space…</p></div>;
+  const introOverlay = introVisible ? <PeraiaIntro onDone={() => setIntroVisible(false)} /> : null;
+
+  if (checking) return <><div className="ref-loading"><div className="ref-loading-mark">P</div><p>Preparing your space…</p></div>{introOverlay}</>;
 
   if (!user) return (
-    <div className="ref-split ref-auth-screen">
+    <><div className="ref-split ref-auth-screen">
       <aside className="ref-hero">
         <div className="ref-hero-robot"><PeraiaMascot className="ref-hero-mascot" /></div>
         <h2>Talk. Feel heard. Grow.</h2>
@@ -704,11 +765,11 @@ function App() {
           <p className="ref-privacy">Peraia is an AI, not a person or a therapist. Your login, conversations and memories are stored securely in your Peraia account.</p>
         </form>
       </section>
-    </div>
+    </div>{introOverlay}</>
   );
 
   if (user && setupRequired) return (
-    <div className="ref-split ref-onboarding-screen">
+    <><div className="ref-split ref-onboarding-screen">
       <aside className="ref-hero ref-onboarding-hero">
         <div className="ref-hero-robot"><PeraiaMascot className="ref-hero-mascot" /></div>
         <h2>{setupStep === 1 ? "Let’s get to know you." : "Nice to meet you, " + (setupAnswers.name.trim() || user.profile.name || "friend") + "."}</h2>
@@ -808,11 +869,11 @@ function App() {
           <p className="ref-privacy">You can update your preferences any time in your Peraia account.</p>
         </form>
       </section>
-    </div>
+    </div>{introOverlay}</>
   );
 
   return (
-    <div className="ref-chat-shell">
+    <><div className="ref-chat-shell">
       <main className="ref-chat-card">
         <header className="ref-chat-side">
           <div className="ref-chat-side-top">
@@ -902,7 +963,7 @@ function App() {
           )}
         </section>
       </main>
-    </div>
+    </div>{introOverlay}</>
   );
 }
 

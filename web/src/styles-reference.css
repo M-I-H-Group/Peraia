@@ -761,3 +761,31 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(max-width:859px){
  .ref-logout{margin-top:0}
 }
+
+
+/* Opening sequence and source-layout details */
+.ref-intro-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--ref-bg);cursor:pointer;animation:ref-intro-fade .55s ease both}
+.ref-intro-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;width:100%;height:100%;text-align:center}
+.ref-intro-mascot{width:min(240px,56vw,34vh);max-width:none;opacity:0;scale:.92;transition:opacity .65s ease,scale .65s cubic-bezier(.2,.8,.2,1)}
+.ref-intro-overlay.is-ready .ref-intro-mascot{opacity:1;scale:1}
+.ref-intro-word{opacity:0;translate:0 12px;transition:opacity .6s ease .18s,translate .6s cubic-bezier(.2,.8,.2,1) .18s}
+.ref-intro-overlay.is-ready .ref-intro-word{opacity:1;translate:0 0}
+.ref-intro-word h1{color:var(--ref-ink);font:700 clamp(40px,7vw,62px)/1.1 Sora,sans-serif;letter-spacing:-2px}
+.ref-intro-word p{margin-top:7px;color:var(--ref-muted);font-size:14px;letter-spacing:.2px}
+.ref-intro-overlay>small{position:absolute;bottom:max(22px,env(safe-area-inset-bottom));color:#8c91aa;font-size:11px}
+.ref-intro-overlay.is-leaving{background:transparent;pointer-events:none;transition:background .85s ease}
+.ref-intro-overlay.is-leaving .ref-intro-word,.ref-intro-overlay.is-leaving>small{opacity:0;transition:opacity .25s}
+@keyframes ref-intro-fade{from{opacity:0}to{opacity:1}}
+.ref-hero-robot{isolation:isolate}
+.ref-sidebar-links,.ref-side-foot{display:none!important}
+@media(max-width:859px){
+ .ref-chat-side{gap:12px}
+ .ref-chat-side-top{flex:0 0 auto}
+ .ref-checkin{width:auto;margin-left:auto}
+ .ref-checkin p,.ref-mood-chips{display:none!important}
+ .ref-breathe{width:auto;min-height:34px;height:34px;padding:0 12px;border:1px solid var(--ref-line);border-radius:10px;background:transparent;color:var(--ref-ink);font-size:13px}
+ .ref-logout{margin-left:0!important;padding:6px 9px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .ref-intro-overlay,.ref-intro-mascot,.ref-intro-word{animation:none!important;transition:none!important}
+}
