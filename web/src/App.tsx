@@ -106,15 +106,26 @@ async function resolveGoogleModels(puter: NonNullable<Window["puter"]>): Promise
 }
 
 
-type User = { id: string; email: string; profile: Profile; onboarding?: { completed?: boolean } };
+type User = { id: string; email: string; profile: Profile; onboarding?: { completed?: boolean; step?: number; answers?: any } };
 type Profile = {
   name: string; language: string; interests: string[]; communicationStyle: string;
   companionshipGoals: string; notifications: boolean; proactiveCheckIns: boolean;
   quietHours: string; quietMode: boolean; meetingMode: boolean; studyMode: boolean; sleepMode: boolean;
-  personalization: { lifeStage?: string; occupation?: string; about?: string; favoriteTopics?: string[]; companionStyle?: string };
+  personalization: { lifeStage?: string; occupation?: string; about?: string; favoriteTopics?: string[]; companionStyle?: string; onboarding?: Partial<OnboardingAnswers> };
 };
 type Message = { id: string; role: "user" | "peraia"; text: string; time: string; provider?: string };
 type Memory = { id: string; type: string; text: string; importance?: number; confidence?: number };
+type OnboardingAnswers = {
+  name: string; age: string; language: string; interests: string[];
+  occupation: string; dailyContext: string; availability: string; duration: string;
+  bedtime: string; goals: string[]; mood: string; responseLength: string;
+  companionStyle: "friend" | "romantic" | "mentor" | "listener";
+};
+const initialOnboardingAnswers: OnboardingAnswers = {
+  name: "", age: "", language: "English", interests: [], occupation: "",
+  dailyContext: "", availability: "", duration: "15 minutes", bedtime: "22:00",
+  goals: [], mood: "Okay", responseLength: "Balanced", companionStyle: "friend",
+};
 type Conversation = { id: string; title: string; updatedAt: string };
 
 const emptyProfile: Profile = {
@@ -219,6 +230,11 @@ function App() {
   const [setupInterests, setSetupInterests] = useState("");
   const [setupPersona, setSetupPersona] = useState("friend");
   const [setupBusy, setSetupBusy] = useState(false);
+  const [setupStep, setSetupStep] = useState(1);
+  const [setupAnswers, setSetupAnswers] = useState<OnboardingAnswers>(initialOnboardingAnswers);
+  const [currentMood, setCurrentMood] = useState("Calm");
+  const [breathing, setBreathing] = useState(false);
+  const [breathElapsed, setBreathElapsed] = useState(0);
   const [puterReady, setPuterReady] = useState(false);
   const [puterUser, setPuterUser] = useState<{ uuid: string; username?: string } | null>(null);
   const [puterConnecting, setPuterConnecting] = useState(false);
@@ -285,10 +301,16 @@ function App() {
       personalization: { ...emptyProfile.personalization, ...me.user.profile?.personalization },
     };
     setUser({ ...me.user, profile: normalizedProfile });
-    setSetupName(normalizedProfile.name || "");
-    setSetupLanguage(normalizedProfile.language || "English");
-    setSetupInterests((normalizedProfile.interests || []).join(", "));
-    setSetupPersona(normalizedProfile.personalization?.companionStyle || "friend");
+    const savedOnboarding = normalizedProfile.personalization?.onboarding || me.user.onboarding?.answers?.personalization?.onboarding || {};
+    setSetupAnswers({
+      ...initialOnboardingAnswers,
+      ...savedOnboarding,
+      name: savedOnboarding.name || normalizedProfile.name || "",
+      language: savedOnboarding.language || normalizedProfile.language || "English",
+      interests: savedOnboarding.interests || normalizedProfile.interests || [],
+      companionStyle: savedOnboarding.companionStyle || normalizedProfile.personalization?.companionStyle || "friend",
+    });
+    setSetupStep(Math.min(8, Math.max(1, Number(me.user.onboarding?.step || 1))));
     setSetupRequired(!me.user.onboarding?.completed);
     const list = await api<{ conversations: Conversation[] }>("/conversations");
     const current = list.conversations[0] || null;
@@ -341,6 +363,16 @@ function App() {
   }, [user, refreshPuter]);
 
   useEffect(() => {
+    if (!breathing) return;
+    const timer = window.setInterval(() => setBreathElapsed(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [breathing]);
+
+  useEffect(() => {
+    if (breathing && breathElapsed >= 48) setBreathing(false);
+  }, [breathing, breathElapsed]);
+
+  useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, streamingText]);
 
@@ -377,32 +409,82 @@ function App() {
     } finally { setAuthBusy(false); }
   }
 
+  async function advanceSetup() {
+    const a = setupAnswers;
+    const validation: Record<number, string> = {
+      1: !a.name.trim() ? "Please enter your name to continue." : "",
+      2: !(Number(a.age) >= 13 && Number(a.age) <= 120) ? "Peraia is for people aged 13 and above. Please enter a valid age." : "",
+      3: !a.language ? "Choose the language you would like to use." : "",
+      4: !a.interests.length ? "Choose at least one thing you enjoy." : "",
+      5: !a.occupation ? "Choose the option that best describes your day." : "",
+      6: !a.availability || !a.duration || !a.bedtime ? "Choose your usual time, chat length and bedtime." : "",
+      7: !a.goals.length || !a.mood || !a.responseLength ? "Choose at least one goal, your current mood and a reply style." : "",
+    };
+    if (validation[setupStep]) { setPageError(validation[setupStep]); return; }
+    setPageError("");
+    setSetupBusy(true);
+    try {
+      await api("/profile/onboarding", {
+        method: "PATCH",
+        body: JSON.stringify({
+          step: setupStep,
+          answers: {
+            personalization: {
+              ...userProfile.personalization,
+              onboarding: a,
+            },
+          },
+        }),
+      });
+      setSetupStep(step => Math.min(8, step + 1));
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Unable to save your progress.");
+    } finally {
+      setSetupBusy(false);
+    }
+  }
+
   async function completeSetup() {
     if (!user) return;
-    const name = setupName.trim();
+    const name = setupAnswers.name.trim();
     if (!name) { setPageError("Please tell Peraia what to call you."); return; }
-    const interests = [...new Set(setupInterests.split(",").map(value => value.trim()).filter(Boolean))].slice(0, 12);
+    const interests = [...new Set(setupAnswers.interests)].slice(0, 10);
+    const profile: Profile = {
+      ...user.profile,
+      name,
+      language: setupAnswers.language,
+      interests,
+      communicationStyle: setupAnswers.responseLength === "Short"
+        ? "Concise and warm"
+        : setupAnswers.responseLength === "Detailed"
+          ? "Detailed, thoughtful and clear"
+          : "Warm and natural",
+      companionshipGoals: setupAnswers.goals.join(", ") || "A steady, thoughtful companion",
+      personalization: {
+        ...user.profile.personalization,
+        occupation: setupAnswers.occupation,
+        about: setupAnswers.dailyContext,
+        favoriteTopics: interests,
+        companionStyle: setupAnswers.companionStyle,
+        onboarding: { ...setupAnswers, interests, goals: setupAnswers.goals.slice(0, 8) },
+      },
+    };
     setSetupBusy(true);
     setPageError("");
     try {
-      const profile: Profile = {
-        ...user.profile,
-        name,
-        language: setupLanguage,
-        interests,
-        communicationStyle: setupPersona === "mentor" ? "Encouraging and practical" :
-          setupPersona === "listener" ? "Calm and patient" :
-          setupPersona === "romantic" ? "Affectionate, playful and respectful" : "Warm and natural",
-        companionshipGoals: setupPersona === "mentor" ? "Thoughtful guidance and accountability" :
-          setupPersona === "listener" ? "A patient space to talk and reflect" :
-          setupPersona === "romantic" ? "An affectionate AI companion with healthy boundaries" : "A close, curious and supportive friend",
-        personalization: { ...user.profile.personalization, companionStyle: setupPersona },
-      };
       const result = await api<{ user: User }>("/profile", {
         method: "PUT",
         body: JSON.stringify({ profile }),
       });
-      setUser(current => current ? { ...current, ...result.user, profile: { ...emptyProfile, ...result.user.profile, personalization: { ...emptyProfile.personalization, ...result.user.profile.personalization } } } : current);
+      setUser(current => current ? {
+        ...current,
+        ...result.user,
+        profile: {
+          ...emptyProfile,
+          ...result.user.profile,
+          personalization: { ...emptyProfile.personalization, ...result.user.profile.personalization },
+        },
+      } : current);
       setSetupRequired(false);
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "Unable to save your companion profile.");
@@ -455,11 +537,11 @@ function App() {
     setPassword("");
   }
 
-  async function sendMessage() {
-    const text = input.trim();
+  async function sendMessage(messageOverride?: string) {
+    const text = (messageOverride ?? input).trim();
     const p = window.puter;
     if (!text || sending || !user || !puterUser || !p) return;
-    setInput(""); setSending(true); setStreamingText(""); setPageError("");
+    if (messageOverride === undefined) setInput(""); setSending(true); setStreamingText(""); setPageError("");
     const localUser: Message = { id: `web-${crypto.randomUUID()}`, role: "user", text, time: new Date().toISOString() };
     setMessages(current => [...current, localUser]);
     let prepared: any;
