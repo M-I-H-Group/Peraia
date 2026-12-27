@@ -729,47 +729,146 @@ function App() {
   );
 
   if (user && setupRequired) return (
-    <main className="connect-shell">
-      <div className="connect-card setup-card reference-setup-card">
-        <div className="reference-setup-mascot"><PeraiaMascot className="setup-mascot"/></div>
-        <div className="brand-mark">P</div>
-        <span className="eyebrow dark">LET'S MAKE THIS YOURS</span>
-        <h1>How should Peraia know you?</h1>
-        <p>A few details help Peraia remember the right things, speak your language and show up in the way you prefer. You can change these choices anytime.</p>
-        <label className="setup-field">What should Peraia call you?
-          <input value={setupName} onChange={event => setSetupName(event.target.value)} maxLength={80} placeholder="Your name" autoComplete="given-name"/>
-        </label>
-        <label className="setup-field">Your preferred language
-          <select value={setupLanguage} onChange={event => setSetupLanguage(event.target.value)}>
-            <option>English</option><option>Nepali</option><option>Hindi</option><option>Spanish</option><option>French</option><option>Other</option>
-          </select>
-        </label>
-        <label className="setup-field">Things you enjoy (optional)
-          <input value={setupInterests} onChange={event => setSetupInterests(event.target.value)} maxLength={400} placeholder="Music, football, technology, books…"/>
-          <small>Separate interests with commas.</small>
-        </label>
-        <div className="setup-field">
-          <span>Choose your companion style</span>
-          <div className="setup-personas">
-            {[
-              ["friend","Close friend","Warm, curious and gently playful."],
-              ["romantic","Romantic companion","Affectionate and expressive, always clear that Peraia is AI."],
-              ["mentor","Mentor","Encouraging, thoughtful and practical."],
-              ["listener","Calm listener","Patient, gentle and ready to listen."],
-            ].map(([value,label,description]) => (
-              <button type="button" key={value} className={setupPersona === value ? "setup-persona active" : "setup-persona"} onClick={() => setSetupPersona(value)}>
-                <b>{label}</b><span>{description}</span>{setupPersona === value && <Check size={16}/>}
-              </button>
-            ))}
-          </div>
+    <main className="reference-onboarding-shell">
+      <section className="reference-onboarding-card">
+        <div className="reference-onboarding-top">
+          <div className="reference-brand"><span className="reference-brand-mark">p</span><span>peraia</span></div>
+          <span className="reference-step-count">STEP {setupStep} OF 8</span>
         </div>
-        {pageError && <div className="error-note">{pageError}</div>}
-        <button className="primary-btn full" disabled={setupBusy || !setupName.trim()} onClick={completeSetup}>{setupBusy ? "Saving your profile…" : "Save my preferences"} <ArrowUpRight size={17}/></button>
-        <div className="auth-note"><ShieldCheck size={14}/> Your profile and memories are stored in your private Peraia account.</div>
-      </div>
+        <div className="reference-progress"><span style={{ width: `${setupStep / 8 * 100}%` }}/></div>
+        <div className="reference-onboarding-mascot"><PeraiaMascot className="setup-mascot"/></div>
+        <span className="eyebrow dark">LET'S MAKE THIS YOURS</span>
+        <h1>{[
+          "First, what’s your name?",
+          "How old are you?",
+          "What language feels natural?",
+          "What do you enjoy?",
+          "Tell me a little about your day.",
+          "When do you have time?",
+          "What would help most?",
+          "Choose your companion.",
+        ][setupStep - 1]}</h1>
+        <p className="reference-onboarding-intro">{
+          [
+            "A name makes this space feel a little more personal.",
+            "This helps us keep the experience age-appropriate.",
+            "Peraia can meet you in the language you prefer.",
+            "Pick a few things you would enjoy talking about.",
+            "Share as much or as little as you like.",
+            "We’ll use this to make check-ins feel considerate, never intrusive.",
+            "There is no right answer. Choose what feels useful today.",
+            "You can change your companion style at any time.",
+          ][setupStep - 1]
+        }</p>
+        <div className="reference-step-content">
+          {setupStep === 1 && (
+            <label className="reference-onboarding-field">Your name
+              <input autoFocus value={setupAnswers.name} onChange={e => setSetupAnswers(a => ({ ...a, name: e.target.value }))} maxLength={80} placeholder="What should I call you?" autoComplete="given-name"/>
+            </label>
+          )}
+          {setupStep === 2 && (
+            <label className="reference-onboarding-field">Your age
+              <input autoFocus type="number" inputMode="numeric" min={13} max={120} value={setupAnswers.age} onChange={e => setSetupAnswers(a => ({ ...a, age: e.target.value }))} placeholder="Your age"/>
+              <small>Peraia is designed for people aged 13 and above.</small>
+            </label>
+          )}
+          {setupStep === 3 && (
+            <div className="reference-choice-grid">
+              {["English","नेपाली","हिन्दी","Español","日本語"].map(language => (
+                <button type="button" key={language} className={setupAnswers.language === language ? "reference-choice active" : "reference-choice"} onClick={() => setSetupAnswers(a => ({ ...a, language }))}>{language}{setupAnswers.language === language && <Check size={15}/>}</button>
+              ))}
+            </div>
+          )}
+          {setupStep === 4 && (
+            <div className="reference-chip-grid">
+              {["Music","Movies","Books","Games","Travel","Food","Fitness","Art","Tech","Nature"].map(interest => (
+                <button type="button" key={interest} className={setupAnswers.interests.includes(interest) ? "reference-chip active" : "reference-chip"} onClick={() => setSetupAnswers(a => ({ ...a, interests: a.interests.includes(interest) ? a.interests.filter(v => v !== interest) : [...a.interests, interest] }))}>
+                  {interest}{setupAnswers.interests.includes(interest) && <Check size={14}/>}
+                </button>
+              ))}
+            </div>
+          )}
+          {setupStep === 5 && (
+            <>
+              <div className="reference-choice-grid two">
+                {["Student","Working","Both","Something else"].map(occupation => (
+                  <button type="button" key={occupation} className={setupAnswers.occupation === occupation ? "reference-choice active" : "reference-choice"} onClick={() => setSetupAnswers(a => ({ ...a, occupation }))}>{occupation}{setupAnswers.occupation === occupation && <Check size={15}/>}</button>
+                ))}
+              </div>
+              <label className="reference-onboarding-field">Anything about today you’d like to share? <span className="optional-label">OPTIONAL</span>
+                <textarea value={setupAnswers.dailyContext} onChange={e => setSetupAnswers(a => ({ ...a, dailyContext: e.target.value }))} maxLength={600} rows={3} placeholder="A busy day, something exciting, or just how things have been…"/>
+              </label>
+            </>
+          )}
+          {setupStep === 6 && (
+            <>
+              <span className="reference-field-title">When do you usually have a moment?</span>
+              <div className="reference-choice-grid three">
+                {["Morning","Afternoon","Evening","Late night"].map(value => (
+                  <button type="button" key={value} className={setupAnswers.availability === value ? "reference-choice active" : "reference-choice"} onClick={() => setSetupAnswers(a => ({ ...a, availability: value }))}>{value}{setupAnswers.availability === value && <Check size={15}/>}</button>
+                ))}
+              </div>
+              <span className="reference-field-title">How long do you usually have?</span>
+              <div className="reference-choice-grid three">
+                {["5 minutes","15 minutes","30 minutes+"].map(value => (
+                  <button type="button" key={value} className={setupAnswers.duration === value ? "reference-choice active" : "reference-choice"} onClick={() => setSetupAnswers(a => ({ ...a, duration: value }))}>{value}{setupAnswers.duration === value && <Check size={15}/>}</button>
+                ))}
+              </div>
+              <label className="reference-onboarding-field">Usual bedtime
+                <input type="time" value={setupAnswers.bedtime} onChange={e => setSetupAnswers(a => ({ ...a, bedtime: e.target.value }))}/>
+              </label>
+            </>
+          )}
+          {setupStep === 7 && (
+            <>
+              <span className="reference-field-title">What would feel helpful?</span>
+              <div className="reference-chip-grid compact">
+                {["Unwind","Feel heard","Stay motivated","Build habits","Just chat"].map(goal => (
+                  <button type="button" key={goal} className={setupAnswers.goals.includes(goal) ? "reference-chip active" : "reference-chip"} onClick={() => setSetupAnswers(a => ({ ...a, goals: a.goals.includes(goal) ? a.goals.filter(v => v !== goal) : [...a.goals, goal] }))}>{goal}{setupAnswers.goals.includes(goal) && <Check size={14}/>}</button>
+                ))}
+              </div>
+              <span className="reference-field-title">How are you feeling today?</span>
+              <div className="reference-choice-grid four">
+                {["Good","Okay","Stressed","Low"].map(mood => (
+                  <button type="button" key={mood} className={setupAnswers.mood === mood ? "reference-choice active" : "reference-choice"} onClick={() => setSetupAnswers(a => ({ ...a, mood }))}>{mood}</button>
+                ))}
+              </div>
+              <span className="reference-field-title">How do you like replies?</span>
+              <div className="reference-choice-grid three">
+                {["Short","Balanced","Detailed"].map(value => (
+                  <button type="button" key={value} className={setupAnswers.responseLength === value ? "reference-choice active" : "reference-choice"} onClick={() => setSetupAnswers(a => ({ ...a, responseLength: value }))}>{value}</button>
+                ))}
+              </div>
+            </>
+          )}
+          {setupStep === 8 && (
+            <div className="reference-persona-grid">
+              {[
+                ["friend","Close friend","Warm, curious and gently playful.",Heart],
+                ["romantic","Romantic companion","Affectionate and expressive, with healthy boundaries.",Sparkles],
+                ["mentor","Mentor","Encouraging, thoughtful and practical.",Sun],
+                ["listener","Calm listener","Patient, gentle and ready to listen.",Moon],
+              ].map(([value,label,description,Icon]: any) => (
+                <button type="button" key={value} disabled={value === "romantic" && Number(setupAnswers.age) < 18} className={setupAnswers.companionStyle === value ? "reference-persona active" : "reference-persona"} onClick={() => setSetupAnswers(a => ({ ...a, companionStyle: value }))}>
+                  <Icon size={19}/><span><b>{label}</b><small>{description}{value === "romantic" && Number(setupAnswers.age) < 18 ? " Available from age 18." : ""}</small></span>{setupAnswers.companionStyle === value && <Check size={17}/>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {pageError && <div className="error-note" role="alert">{pageError}</div>}
+        <div className="reference-onboarding-actions">
+          <button type="button" className="reference-back-btn" onClick={() => { setPageError(""); setSetupStep(step => Math.max(1, step - 1)); }} disabled={setupStep === 1 || setupBusy}>Back</button>
+          {setupStep < 8 ? (
+            <button type="button" className="primary-btn reference-next-btn" disabled={setupBusy} onClick={() => void advanceSetup()}>{setupBusy ? "Saving…" : "Continue"} <ArrowUpRight size={17}/></button>
+          ) : (
+            <button type="button" className="primary-btn reference-next-btn" disabled={setupBusy} onClick={() => void completeSetup()}>{setupBusy ? "Saving your space…" : "Meet Peraia"} <ArrowUpRight size={17}/></button>
+          )}
+        </div>
+        <div className="reference-onboarding-foot"><ShieldCheck size={14}/> Your answers stay within your private Peraia account. You can update them any time.</div>
+      </section>
     </main>
   );
-
 
 
   return (
